@@ -1,0 +1,12 @@
+# Install CUDA PyTorch separately first (README), then these pinned packages.
+transformers==4.46.3
+peft==0.13.2
+accelerate==1.1.1
+numpy==1.26.4
+pandas==2.2.3
+soundfile==0.12.1
+librosa==0.10.2.post1
+jiwer==3.0.5
+matplotlib==3.9.2
+safetensors==0.4.5
+ipykernel==6.29.5

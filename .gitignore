@@ -1,0 +1,21 @@
+﻿
+# MeriBaari private data and run artifacts
+runs/
+TORGO/
+manifest*.csv
+*.wav
+*.safetensors
+*.pt
+*.pth
+.venv*/
+__pycache__/
+.ipynb_checkpoints/
+MeriBaari_VSCode_Training.ipynb
+MeriBaari_Run_All.ipynb
+
+# MeriBaari private data and run artifacts
+MeriBaari_Run_All_FM.ipynb
+
+# Local reports and editor settings
+reports/
+.vscode/
