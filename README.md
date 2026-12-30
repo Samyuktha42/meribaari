@@ -1,72 +1,70 @@
-# MeriBaari — speaker-personalised Whisper ASR
+# MeriBaari: speaker-personalised speech recognition
 
-A small research pipeline using TORGO head microphone utterances and LoRA adaptation of English Whisper-base.en. The supplied notebook previously produced 933 candidates (F01 121, F03 563, F04 249); these counts are not new experiment results.
+MeriBaari adapts OpenAI's `whisper-base.en` to one speaker with dysarthria using LoRA, and compares it with the unchanged model on recordings held out from training.
 
-## 1. Install into your existing cloned repository
+This is an offline research experiment. It is not an end-user app and not a clinical tool.
 
-Extract the ZIP **contents** into `D:\Sam\GHCI\meribaari` (not a nested meribaari folder). Keep the hidden existing `.git` directory. The existing TORGO data and manifest remain in `D:\Sam\GHCI`. The preserved notebook can be opened from inside the repository. A clean, trackable notebook is also supplied.
+## Results
 
-In a VS Code PowerShell terminal:
+Eight TORGO speakers, 2,818 head-microphone recordings, 52 LoRA adapters. Averages at 75 training utterances, weighting speakers equally (lower is better):
+
+| Model | WER | CER |
+|---|---|---|
+| General Whisper | 77.69% | 49.13% |
+| Personalised | 48.15% | 29.27% |
+
+Across all 52 runs, WER improved in 47 and worsened in 5. CER improved in 44, tied in 1 and worsened in 7. Per-run metrics are in `results/metrics/`, learning curves in `results/graphs/`.
+
+### Limitations
+
+- One random seed and small test sets (12 to 54 utterances).
+- No confidence intervals or significance tests.
+- Same-speaker evaluation only. It says nothing about unseen speakers or everyday conversation.
+- Adaptation can make recognition worse for some speakers and training sizes, and personalised output still contains errors.
+
+## Method
+
+- **Data:** head microphone only. Bracketed instructions are removed from prompts. Recordings are skipped if the transcript is missing or has no letters, is marked `xxx`, refers to a picture file, or the audio is outside 0.2 to 30 seconds.
+- **Splits:** about 80/10/10 per speaker, seed 42. Identical normalised prompts stay in the same partition. Training sizes are nested prefixes of one shuffled pool.
+- **Model:** LoRA rank 8, alpha 16, dropout 0.05 on `q_proj` and `v_proj` (294,912 trainable parameters, about 0.4%).
+- **Training:** AdamW, learning rate 1e-4, weight decay 0.01, batch size 1, gradient accumulation 8, gradient clipping 1.0, FP16 on GPU. No epoch cap; training stops after 8 epochs without a lower validation loss, and the best checkpoint is kept.
+- **Evaluation:** greedy decoding, up to 128 new tokens. WER and CER on normalised text.
+
+## Setup
+
+Tested on Windows with Python 3.12 and an RTX 4050 laptop GPU (6 GB). Install CUDA PyTorch first, then the pinned packages:
 
 ```powershell
-cd D:\Sam\GHCI
-.\.venv312\Scripts\Activate.ps1
-python -c "import sys; print(sys.executable)"
 python -m pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cu124
-python -m pip install -r .\meribaari\requirements.txt
-python -m pip check
-python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
+python -m pip install -r requirements.txt
 ```
 
-Use the **.venv312** Python kernel (not the Microsoft Store global interpreter seen in the previous notebook output). Restart the kernel after package changes. The pinned Python 3.12 stack is a proposed compatible configuration; it has not been installed/tested on your laptop. First model download requires Hugging Face internet access. CUDA installation may take several GB.
+The first run downloads the Whisper model from Hugging Face.
 
-## 2. Run the notebook
+## Data
 
-Open `MeriBaari_VSCode_Training.ipynb`. It preserves old output, including previous missing-script messages; those are historical. The new cells use the existing manifest, not a fresh data download. If needed rerun the original preprocessing section. Run new setup, split and CPU-only synthetic tests independently, then set RUN_SMOKE=True for the two-utterance GPU check. It evaluates on two validation examples, NOT test examples. Expect no meaningful WER from this run. Only after it succeeds, set RUN_EXPERIMENTS=True, starting with one speaker and size. The clean `MeriBaari_Run.ipynb` contains the new runner without historical paths/transcript outputs. It assumes the manifest is in the parent of the repository.
+Download `F.tar.bz2` and `M.tar.bz2` from the [TORGO database](https://www.cs.toronto.edu/~complingweb/data/TORGO/torgo.html) and extract them to `TORGO/F` and `TORGO/M`. The database is free for academic, non-profit use.
 
-Direct CLI alternative from the repository with the venv activated:
+Citation: Rudzicz, F., Namasivayam, A.K., and Wolff, T. (2012). The TORGO database of acoustic and articulatory speech from speakers with dysarthria. *Language Resources and Evaluation*, 46(4), 523–541.
+
+## Run the full experiment
+
+Open `MeriBaari_FM_EarlyStopping.ipynb`, set `PROJECT` in the first code cell to the folder that holds both `TORGO/` and this repository (cloned as `meribaari`), and run all cells in order. The inference example cells use variables from the same session as training.
+
+## Run one experiment from the command line
+
+From the repository folder, with TORGO in the parent folder:
 
 ```powershell
-cd D:\Sam\GHCI\meribaari
 python -m unittest discover -s tests -v
-python training/prepare_splits.py --manifest ../manifest.csv --out runs/splits
-python training/finetune_whisper_lora.py --manifest ../manifest.csv --speaker F01 --split runs/splits/F01.json --out runs/smoke/F01_2 --max_train 2 --epochs 1 --smoke --device cuda
-python training/evaluate.py --manifest ../manifest.csv --speaker F01 --split runs/splits/F01.json --adapter runs/smoke/F01_2 --partition validation --out runs/smoke/F01_2_metrics.json --device cuda
+python training/prepare_torgo.py --root ../TORGO --out ../manifest_FM.csv
+python training/prepare_splits.py --manifest ../manifest_FM.csv --out runs/splits --speakers F01
+python training/finetune_whisper_lora.py --manifest ../manifest_FM.csv --speaker F01 --split runs/splits/F01.json --out runs/F01_10 --max_train 10 --device cuda
+python training/evaluate.py --manifest ../manifest_FM.csv --speaker F01 --split runs/splits/F01.json --adapter runs/F01_10 --out runs/F01_10_metrics.json --device cuda
 ```
 
-Full experiment example (fresh output directory each time):
+Each run needs a new output folder.
 
-```powershell
-python training/finetune_whisper_lora.py --manifest ../manifest.csv --speaker F01 --split runs/splits/F01.json --out runs/F01_10 --max_train 10 --device cuda
-python training/evaluate.py --manifest ../manifest.csv --speaker F01 --split runs/splits/F01.json --adapter runs/F01_10 --out runs/F01_10_metrics.json --device cuda
-```
+## Privacy
 
-## 3. Methodology
-
-- Reads the existing CSV schema. Uses head microphone only. Resamples to mono 16 kHz, rejects empty/nonfinite/unreadable waveforms on access. Prompt transcripts are references, not human-verified ASR labels.
-- Fixed seed 42; case/Unicode/punctuation-normalised exact prompt groups assigned wholly to train/validation/test, aiming at 80/10/10 by utterance count. Group boundaries can change counts, not overlap. Near-duplicate/paraphrases are not detected. Same-speaker study, not unseen-speaker generalisation; F01 has a single observed session.
-- Stored split JSON is validated against a deterministic plan and manifest fingerprint. Fingerprint covers selected metadata/text, not audio bytes. Keep dataset unchanged. Nested prefixes of a shuffled training pool give 10/25/50/75/etc. recordings; each starts from fresh pretrained weights. Sizes exceeding actual pool are rejected by CLI; notebook skips them visibly.
-- LoRA r=8, alpha=16, dropout=.05 on q/v attention projections, FP32 weights with CUDA FP16 autocast and gradient scaler, batch 1, gradient accumulation 8, AdamW LR 1e-4, clip norm 1, 5 epochs, non-reentrant gradient checkpointing. Validation loss chooses best epoch. No tuning on test metrics. The small sample sizes/validation groups yield noisy estimates.
-- Checkpoints: adapter-only safetensors per epoch, best pointer, run-config, losses, completion record; no optimiser-resume support. Existing run directories are protected against overwrite. Change run tag or directory for a retry. 6GB may still be tight; close other GPU applications, use batch 1, and try CPU for debugging if necessary.
-- Greedy baseline and adapted generation on identical held-out IDs, normalised corpus WER and CER (fractions, may exceed 1), training audio seconds, best epoch. Results may worsen. No clinical performance claim. Compare metrics within each speaker and protocol, not between different split seeds.
-- Evaluation repeats baseline inference for each experiment; this trades speed for simple independent verification. Do not use test results to tune settings or select hyperparameters. A smoke result is not a test result.
-
-## 4. Git
-
-The archive includes no .git, audio, manifest, adapters or credentials. Keep TORGO and dataset-derived outputs private unless its terms explicitly allow redistribution. The preserved notebook contains old private output and is ignored by default. The clean notebook is intended for Git. Review all staged files and dataset usage conditions before publishing.
-
-```powershell
-cd D:\Sam\GHCI\meribaari
-git status
-git add training tests README.md requirements.txt .gitignore MeriBaari_Run.ipynb
-git diff --cached --stat
-git commit -m "Implement speaker-specific Whisper LoRA experiments"
-# Only when you are ready to publish:
-# git push -u origin main
-```
-
-No GitHub push has been performed. Running training writes to local runs/ only. Export only non-sensitive aggregate graphs/metrics after review.
-
-## 5. Verification scope
-
-Synthetic split tests and Python compilation are runnable without a model or dataset. The actual TORGO audio, CUDA GPU, Hugging Face weights and ML dependencies are not available in the build environment; the provided GPU smoke test is intended to verify those locally. No training or evaluation results are fabricated.
+Do not commit TORGO audio, transcripts, manifests or trained adapters. Before committing the notebook, clear any output that prints transcripts.
