@@ -49,7 +49,7 @@ Citation: Rudzicz, F., Namasivayam, A.K., and Wolff, T. (2012). The TORGO databa
 
 ## Run the full experiment
 
-Open `MeriBaari_FM_EarlyStopping.ipynb`, set `PROJECT` in the first code cell to the folder that holds both `TORGO/` and this repository (cloned as `meribaari`), and run all cells in order. The inference example cells use variables from the same session as training.
+Put `TORGO/` in the folder that contains this repository, open `MeriBaari_FM_EarlyStopping.ipynb` from the repository folder, and run all cells in order. The inference example cells use variables from the same session as training.
 
 ## Run one experiment from the command line
 
@@ -67,4 +67,4 @@ Each run needs a new output folder.
 
 ## Privacy
 
-Do not commit TORGO audio, transcripts, manifests or trained adapters. Before committing the notebook, clear any output that prints transcripts.
+Do not commit TORGO audio, transcripts, manifests or trained adapters. Before committing the notebook, clear outputs that print transcripts or local file paths.
