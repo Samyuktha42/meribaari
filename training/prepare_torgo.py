@@ -21,6 +21,9 @@ def clean_transcript(text):
     if not text or not re.search(r"[A-Za-z]", text):
         return None
 
+    if re.search(r"\bxxx\b|\.(jpe?g|png)\b", text, re.I):
+        return None
+
     return text
 
 
